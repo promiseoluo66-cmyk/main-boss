@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "status_issue_number": 1,
+  "agents": {
+    "1": "sub-agent-1",
+    "2": "sub-agent-2",
+    "3": "sub-agent-3"
+  }
+}

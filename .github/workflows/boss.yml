@@ -1,0 +1,54 @@
+name: main-boss
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Task for the swarm"
+        required: true
+        type: string
+      agent_id:
+        description: "1, 2, or 3"
+        required: true
+        default: "1"
+        type: string
+      dry_run:
+        description: "Route only, no dispatch"
+        required: false
+        default: false
+        type: boolean
+  repository_dispatch:
+    types: [agent_report]
+concurrency:
+  group: main-boss-${{ github.event_name }}
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install requests
+      - env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          TASK: ${{ inputs.task }}
+          AGENT_ID: ${{ inputs.agent_id }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python boss_route.py
+  report:
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install requests
+      - env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          PAYLOAD: ${{ toJson(github.event.client_payload) }}
+        run: python boss_report.py
