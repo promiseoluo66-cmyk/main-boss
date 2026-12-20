@@ -64,6 +64,18 @@ class BossReportObservabilityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "project_id"):
             boss_report.validate_payload(payload)
 
+    def test_rejects_malformed_workspace_backend(self):
+        payload = self.payload()
+        payload["workspace_backend"] = {"unexpected": "object"}
+        with self.assertRaisesRegex(ValueError, "workspace_backend"):
+            boss_report.validate_payload(payload)
+
+    def test_workspace_backend_requires_project_id(self):
+        payload = self.payload()
+        payload.pop("project_id")
+        with self.assertRaisesRegex(ValueError, "requires project_id"):
+            boss_report.validate_payload(payload)
+
     def test_accepts_workspace_unavailable_diagnostic(self):
         payload = self.payload()
         payload["workspace_backend"] = "unavailable"
