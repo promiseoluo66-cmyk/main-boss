@@ -39,12 +39,18 @@ def validate_payload(payload):
     if payload["steps_done"] > payload["steps_total"]:
         raise ValueError("report rejected: steps_done cannot exceed steps_total")
     run_url = payload.get("run_url")
-    if run_url is not None and (
-        not isinstance(run_url, str)
-        or len(run_url) > 500
-        or not re.fullmatch(r"https://[^/]+/.+/actions/runs/[0-9]+", run_url)
-    ):
-        raise ValueError("report rejected: invalid run_url")
+    if run_url is not None:
+        expected_run_url = (
+            os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
+            + "/" + expected_full_name + "/actions/runs/"
+        )
+        if (
+            not isinstance(run_url, str)
+            or len(run_url) > 500
+            or not run_url.startswith(expected_run_url)
+            or not re.fullmatch(re.escape(expected_run_url) + r"[0-9]+", run_url)
+        ):
+            raise ValueError("report rejected: invalid run_url")
     artifact_name = payload.get("artifact_name")
     if artifact_name is not None and (
         not isinstance(artifact_name, str)
@@ -57,6 +63,13 @@ def validate_payload(payload):
     for field in ("steps_failed", "llm_calls_used", "plan_version", "replan_count", "relay_count"):
         if field in metrics and (type(metrics[field]) is not int or metrics[field] < 0):
             raise ValueError(f"report rejected: metrics.{field} must be a non-negative integer")
+    token_usage = metrics.get("token_usage", {})
+    if token_usage is not None:
+        if not isinstance(token_usage, dict):
+            raise ValueError("report rejected: metrics.token_usage must be an object")
+        for field in ("input", "output"):
+            if field in token_usage and (type(token_usage[field]) is not int or token_usage[field] < 0):
+                raise ValueError(f"report rejected: metrics.token_usage.{field} must be a non-negative integer")
     return agent_id, expected_full_name, task_id, status
 
 
