@@ -16,6 +16,10 @@ on:
         required: false
         default: false
         type: boolean
+      project_id:
+        description: "Optional stable project workspace ID; reuse it to continue the same project"
+        required: false
+        type: string
   repository_dispatch:
     types: [agent_report]
 concurrency:
@@ -37,6 +41,7 @@ jobs:
           TASK: ${{ inputs.task }}
           AGENT_ID: ${{ inputs.agent_id }}
           DRY_RUN: ${{ inputs.dry_run }}
+          PROJECT_ID: ${{ inputs.project_id }}
         run: python boss_route.py
   report:
     if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
