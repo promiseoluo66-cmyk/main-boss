@@ -38,6 +38,25 @@ def validate_payload(payload):
             raise ValueError(f"report rejected: {field} must be a non-negative integer")
     if payload["steps_done"] > payload["steps_total"]:
         raise ValueError("report rejected: steps_done cannot exceed steps_total")
+    run_url = payload.get("run_url")
+    if run_url is not None and (
+        not isinstance(run_url, str)
+        or len(run_url) > 500
+        or not re.fullmatch(r"https://[^/]+/.+/actions/runs/[0-9]+", run_url)
+    ):
+        raise ValueError("report rejected: invalid run_url")
+    artifact_name = payload.get("artifact_name")
+    if artifact_name is not None and (
+        not isinstance(artifact_name, str)
+        or not re.fullmatch(r"agent-observability-[0-9]+-[0-9]+", artifact_name)
+    ):
+        raise ValueError("report rejected: invalid artifact_name")
+    metrics = payload.get("metrics", {})
+    if not isinstance(metrics, dict):
+        raise ValueError("report rejected: metrics must be an object")
+    for field in ("steps_failed", "llm_calls_used", "plan_version", "replan_count", "relay_count"):
+        if field in metrics and (type(metrics[field]) is not int or metrics[field] < 0):
+            raise ValueError(f"report rejected: metrics.{field} must be a non-negative integer")
     return agent_id, expected_full_name, task_id, status
 
 
@@ -85,16 +104,43 @@ def main():
         head_sha = "n/a"
     steps_done = PAYLOAD["steps_done"]
     steps_total = PAYLOAD["steps_total"]
+    metrics = PAYLOAD.get("metrics", {})
+    run_url = PAYLOAD.get("run_url")
+    artifact_name = PAYLOAD.get("artifact_name")
+    token_usage = metrics.get("token_usage", {})
+    if not isinstance(token_usage, dict):
+        token_usage = {}
+    input_tokens = token_usage.get("input", 0)
+    output_tokens = token_usage.get("output", 0)
+    if type(input_tokens) is not int or input_tokens < 0:
+        input_tokens = 0
+    if type(output_tokens) is not int or output_tokens < 0:
+        output_tokens = 0
+    duration = metrics.get("total_duration_seconds", 0)
+    if not isinstance(duration, (int, float)) or duration < 0:
+        duration = 0
+    run_line = f"- Actions run: {run_url}" if run_url else "- Actions run: unavailable"
+    artifact_line = f"- Diagnostic artifact: `{artifact_name}` (download it from the Actions run)" if artifact_name else "- Diagnostic artifact: unavailable"
+    metrics_line = (
+        f"- metrics: duration **{duration:.1f}s**; LLM calls **{metrics.get('llm_calls_used', 0)}**; "
+        f"tokens **{input_tokens + output_tokens}** (input {input_tokens}, output {output_tokens}); "
+        f"replans **{metrics.get('replan_count', 0)}**; relays **{metrics.get('relay_count', 0)}**; "
+        f"coherence **{metrics.get('coherence_status', 'n/a')}**; "
+        f"E2E verification **{metrics.get('verification_status', 'n/a')}**"
+    )
     body = f"""{marker}
 ### Agent {agent_id} — **{status}**
 
 - task: `{task_id}`
 - source: `{source_repo}`
-- steps: **{steps_done}/{steps_total}**
+- steps: **{steps_done}/{steps_total}** (failed: {metrics.get('steps_failed', 0)})
 - commit: `{head_sha}`
+{run_line}
+{artifact_line}
+{metrics_line}
 - summary: {summary}
 - errors: {errors_text or "none"}
-- report: https://github.com/{source_repo}
+- repository: https://github.com/{source_repo}
 """
     comments_url = f"https://api.github.com/repos/{OWNER}/main-boss/issues/{ISSUE}/comments"
     existing_id = find_existing_comment(comments_url, marker)
