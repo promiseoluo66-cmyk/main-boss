@@ -37,8 +37,11 @@ def validate_payload(payload):
     ):
         raise ValueError("report rejected: invalid project_id")
     workspace_backend = payload.get("workspace_backend")
-    if workspace_backend is not None and workspace_backend not in {"cloudflare_r2", "unavailable"}:
-        raise ValueError("report rejected: unsupported workspace_backend")
+    if workspace_backend is not None:
+        if not isinstance(workspace_backend, str) or workspace_backend not in {"cloudflare_r2", "unavailable"}:
+            raise ValueError("report rejected: unsupported workspace_backend")
+        if not project_id:
+            raise ValueError("report rejected: workspace_backend requires project_id")
     status = str(payload.get("status", "")).strip()
     if status not in {"completed", "blocked"}:
         raise ValueError(f"report rejected: invalid terminal status {status!r}")
