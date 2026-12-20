@@ -64,6 +64,11 @@ class BossReportObservabilityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "project_id"):
             boss_report.validate_payload(payload)
 
+    def test_accepts_workspace_unavailable_diagnostic(self):
+        payload = self.payload()
+        payload["workspace_backend"] = "unavailable"
+        self.assertEqual(boss_report.validate_payload(payload)[0], "1")
+
     def test_accepts_legacy_report_without_workspace_fields(self):
         payload = self.payload()
         payload.pop("project_id")
