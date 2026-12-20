@@ -11,6 +11,7 @@ GH_PAT = os.environ["GH_PAT"].strip()
 TASK = os.environ.get("TASK", "").strip()
 AGENT_ID = os.environ.get("AGENT_ID", "1").strip()
 DRY_RUN = os.environ.get("DRY_RUN", "false").lower() == "true"
+PROJECT_ID = os.environ.get("PROJECT_ID", "").strip()
 CONFIG_PATH = "config.json"
 
 
@@ -32,13 +33,21 @@ def resolve_agent(agents, agent_id):
     return f"{OWNER}/{repo_name}"
 
 
-def dispatch(repo, task_id):
+def validate_project_id(value):
+    """Validate an opaque project identifier before using it as an R2 namespace."""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", value):
+        raise ValueError("project_id must be 1-128 safe identifier characters")
+    return value
+
+
+def dispatch(repo, task_id, project_id):
     url = f"https://api.github.com/repos/{repo}/dispatches"
     payload = {
         "event_type": "run_task",
         "client_payload": {
             "task": TASK,
             "task_id": task_id,
+            "project_id": project_id,
             "callback_repo": f"{OWNER}/main-boss",
             "source_repo": repo,
             "agent_id": AGENT_ID,
@@ -71,17 +80,19 @@ if __name__ == "__main__":
             raise ValueError(f"unknown agent_id {AGENT_ID!r}; configured agents: {', '.join(agents)}")
         repo = resolve_agent(agents, AGENT_ID)
         task_id = str(uuid.uuid4())
+        project_id = validate_project_id(PROJECT_ID) if PROJECT_ID else task_id
         if DRY_RUN:
             print(json.dumps({
                 "dry_run": True,
                 "agent_id": AGENT_ID,
                 "repository": repo,
                 "task_id": task_id,
+                "project_id": project_id,
                 "task": TASK,
             }))
             sys.exit(0)
-        dispatch(repo, task_id)
-        print(f"dispatched task {task_id} to {repo}")
+        dispatch(repo, task_id, project_id)
+        print(f"dispatched task {task_id} to {repo} in project {project_id}")
     except Exception as exc:
         print(f"dispatch failed: {exc}", file=sys.stderr)
         sys.exit(1)
