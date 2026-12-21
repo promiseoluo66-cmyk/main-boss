@@ -30,6 +30,18 @@ def validate_payload(payload):
     task_id = str(payload.get("task_id", "")).strip()
     if not re.fullmatch(r"[A-Za-z0-9-]{8,80}", task_id):
         raise ValueError("report rejected: missing or invalid task_id")
+    project_id = payload.get("project_id")
+    if project_id is not None and (
+        not isinstance(project_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", project_id)
+    ):
+        raise ValueError("report rejected: invalid project_id")
+    workspace_backend = payload.get("workspace_backend")
+    if workspace_backend is not None:
+        if not isinstance(workspace_backend, str) or workspace_backend not in {"cloudflare_r2", "unavailable"}:
+            raise ValueError("report rejected: unsupported workspace_backend")
+        if not project_id:
+            raise ValueError("report rejected: workspace_backend requires project_id")
     status = str(payload.get("status", "")).strip()
     if status not in {"completed", "blocked"}:
         raise ValueError(f"report rejected: invalid terminal status {status!r}")
@@ -145,6 +157,8 @@ def main():
 ### Agent {agent_id} — **{status}**
 
 - task: `{task_id}`
+- project: `{PAYLOAD.get("project_id", "not supplied")}`
+- workspace: `{PAYLOAD.get("workspace_backend", "legacy")}`
 - source: `{source_repo}`
 - steps: **{steps_done}/{steps_total}** (failed: {metrics.get('steps_failed', 0)})
 - commit: `{head_sha}`

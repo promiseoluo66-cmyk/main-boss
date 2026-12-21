@@ -16,6 +16,8 @@ class BossReportObservabilityTests(unittest.TestCase):
             "agent_id": "1",
             "task_id": "task-12345678",
             "source_repo": "promiseoluo66-cmyk/sub-agent-1",
+            "project_id": "project-123",
+            "workspace_backend": "cloudflare_r2",
             "status": "completed",
             "steps_done": 2,
             "steps_total": 2,
@@ -55,6 +57,35 @@ class BossReportObservabilityTests(unittest.TestCase):
         payload["artifact_name"] = "../../secrets"
         with self.assertRaisesRegex(ValueError, "artifact_name"):
             boss_report.validate_payload(payload)
+
+    def test_rejects_invalid_project_id(self):
+        payload = self.payload()
+        payload["project_id"] = "../other-project"
+        with self.assertRaisesRegex(ValueError, "project_id"):
+            boss_report.validate_payload(payload)
+
+    def test_rejects_malformed_workspace_backend(self):
+        payload = self.payload()
+        payload["workspace_backend"] = {"unexpected": "object"}
+        with self.assertRaisesRegex(ValueError, "workspace_backend"):
+            boss_report.validate_payload(payload)
+
+    def test_workspace_backend_requires_project_id(self):
+        payload = self.payload()
+        payload.pop("project_id")
+        with self.assertRaisesRegex(ValueError, "requires project_id"):
+            boss_report.validate_payload(payload)
+
+    def test_accepts_workspace_unavailable_diagnostic(self):
+        payload = self.payload()
+        payload["workspace_backend"] = "unavailable"
+        self.assertEqual(boss_report.validate_payload(payload)[0], "1")
+
+    def test_accepts_legacy_report_without_workspace_fields(self):
+        payload = self.payload()
+        payload.pop("project_id")
+        payload.pop("workspace_backend")
+        self.assertEqual(boss_report.validate_payload(payload)[0], "1")
 
     def test_rejects_negative_metrics(self):
         payload = self.payload()
