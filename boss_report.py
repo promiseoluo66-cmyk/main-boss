@@ -135,11 +135,11 @@ def main():
     agent_id, source_repo, task_id, status = validate_payload(PAYLOAD)
     details = report_details(PAYLOAD)
     marker = f"<!-- swarm-report:{agent_id}:{task_id} -->"
-    summary = re.sub(r"[\\r\\n]+", " ", str(PAYLOAD.get("summary", "")))[:2000]
+    summary = re.sub(r"[\r\n]+", " ", str(PAYLOAD.get("summary", "")))[:2000]
     errors = PAYLOAD.get("errors", [])
     if not isinstance(errors, list):
         errors = [str(errors)]
-    errors_text = "; ".join(re.sub(r"[\\r\\n]+", " ", str(item))[:500] for item in errors[:10])[:3000]
+    errors_text = "; ".join(re.sub(r"[\r\n]+", " ", str(item))[:500] for item in errors[:10])[:3000]
     head_sha = str(details.get("head_sha", "n/a"))
     if not re.fullmatch(r"[0-9a-fA-F]{7,40}", head_sha):
         head_sha = "n/a"
