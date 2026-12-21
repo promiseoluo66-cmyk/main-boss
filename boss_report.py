@@ -16,7 +16,20 @@ ISSUE = int(CFG["status_issue_number"])
 AGENTS = CFG.get("agents", {})
 
 
+def report_details(payload):
+    """Return nested compact details, falling back to the legacy flat contract."""
+    details = payload.get("details", {})
+    if not isinstance(details, dict):
+        raise ValueError("report rejected: details must be an object")
+    merged = dict(details)
+    for key in ("head_sha", "report_url", "run_url", "artifact_name", "metrics", "workspace_backend", "report_id"):
+        if key not in merged and key in payload:
+            merged[key] = payload[key]
+    return merged
+
+
 def validate_payload(payload):
+    details = report_details(payload)
     agent_id = str(payload.get("agent_id", "")).strip()
     expected_repo = AGENTS.get(agent_id)
     source_repo = str(payload.get("source_repo", "")).strip()
@@ -36,9 +49,11 @@ def validate_payload(payload):
         or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", project_id)
     ):
         raise ValueError("report rejected: invalid project_id")
-    workspace_backend = payload.get("workspace_backend")
+    workspace_backend = details.get("workspace_backend")
     if workspace_backend is not None:
-        if not isinstance(workspace_backend, str) or workspace_backend not in {"cloudflare_r2", "unavailable"}:
+        if not isinstance(workspace_backend, str) or workspace_backend not in {
+            "cloudflare_r2", "backblaze_b2", "unavailable"
+        }:
             raise ValueError("report rejected: unsupported workspace_backend")
         if not project_id:
             raise ValueError("report rejected: workspace_backend requires project_id")
@@ -50,7 +65,7 @@ def validate_payload(payload):
             raise ValueError(f"report rejected: {field} must be a non-negative integer")
     if payload["steps_done"] > payload["steps_total"]:
         raise ValueError("report rejected: steps_done cannot exceed steps_total")
-    run_url = payload.get("run_url")
+    run_url = details.get("run_url")
     if run_url is not None:
         expected_run_url = (
             os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
@@ -63,13 +78,13 @@ def validate_payload(payload):
             or not re.fullmatch(re.escape(expected_run_url) + r"[0-9]+", run_url)
         ):
             raise ValueError("report rejected: invalid run_url")
-    artifact_name = payload.get("artifact_name")
+    artifact_name = details.get("artifact_name")
     if artifact_name is not None and (
         not isinstance(artifact_name, str)
         or not re.fullmatch(r"agent-observability-[0-9]+-[0-9]+", artifact_name)
     ):
         raise ValueError("report rejected: invalid artifact_name")
-    metrics = payload.get("metrics", {})
+    metrics = details.get("metrics", {})
     if not isinstance(metrics, dict):
         raise ValueError("report rejected: metrics must be an object")
     for field in ("steps_failed", "llm_calls_used", "plan_version", "replan_count", "relay_count"):
@@ -118,20 +133,21 @@ def main():
     if not OWNER or not GH_PAT:
         raise RuntimeError("REPO_OWNER and GH_PAT are required")
     agent_id, source_repo, task_id, status = validate_payload(PAYLOAD)
+    details = report_details(PAYLOAD)
     marker = f"<!-- swarm-report:{agent_id}:{task_id} -->"
     summary = re.sub(r"[\r\n]+", " ", str(PAYLOAD.get("summary", "")))[:2000]
     errors = PAYLOAD.get("errors", [])
     if not isinstance(errors, list):
         errors = [str(errors)]
     errors_text = "; ".join(re.sub(r"[\r\n]+", " ", str(item))[:500] for item in errors[:10])[:3000]
-    head_sha = str(PAYLOAD.get("head_sha", "n/a"))
+    head_sha = str(details.get("head_sha", "n/a"))
     if not re.fullmatch(r"[0-9a-fA-F]{7,40}", head_sha):
         head_sha = "n/a"
     steps_done = PAYLOAD["steps_done"]
     steps_total = PAYLOAD["steps_total"]
-    metrics = PAYLOAD.get("metrics", {})
-    run_url = PAYLOAD.get("run_url")
-    artifact_name = PAYLOAD.get("artifact_name")
+    metrics = details.get("metrics", {})
+    run_url = details.get("run_url")
+    artifact_name = details.get("artifact_name")
     token_usage = metrics.get("token_usage", {})
     if not isinstance(token_usage, dict):
         token_usage = {}
@@ -153,14 +169,14 @@ def main():
         f"coherence **{metrics.get('coherence_status', 'n/a')}**; "
         f"E2E verification **{metrics.get('verification_status', 'n/a')}**"
     )
-    body = f"""{marker}
+    body = f"""<!-- swarm-report:{agent_id}:{task_id} -->
 ### Agent {agent_id} — **{status}**
 
 - task: `{task_id}`
 - project: `{PAYLOAD.get("project_id", "not supplied")}`
-- workspace: `{PAYLOAD.get("workspace_backend", "legacy")}`
+- workspace: `{details.get("workspace_backend", "legacy")}`
 - source: `{source_repo}`
-- steps: **{steps_done}/{steps_total}** (failed: {metrics.get('steps_failed', 0)})
+- steps: **{steps_done}/{steps_total}** (failed: {metrics.get("steps_failed", 0)})
 - commit: `{head_sha}`
 {run_line}
 {artifact_line}
