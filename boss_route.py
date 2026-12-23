@@ -50,7 +50,7 @@ def validate_project_id(value):
 
 
 def validate_task_id(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{7,79}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,80}", value):
         raise ValueError("task_id must be 8-80 safe identifier characters")
     return value
 
@@ -67,8 +67,8 @@ def validate_callback_url(value):
         return ""
     from urllib.parse import urlparse
     parsed = urlparse(value)
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
-        raise ValueError("callback_url must be an HTTPS URL without embedded credentials")
+    if parsed.scheme != "https" or parsed.hostname != "api.bilt.app" or parsed.username or parsed.password:
+        raise ValueError("callback_url must use the approved https://api.bilt.app host without embedded credentials")
     return value
 
 
