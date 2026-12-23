@@ -82,7 +82,7 @@ jobs:
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
           REPO_OWNER: ${{ github.repository_owner }}
-          TASK_ID: ${{ inputs.task_id != '' && inputs.task_id || steps.route.outputs.task_id }}
+          TASK_ID: ${{ steps.route.outputs.task_id }}
           CALLBACK_URL: ${{ inputs.callback_url }}
           BILT_CALLBACK_SECRET: ${{ secrets.BILT_CALLBACK_SECRET }}
         run: python boss_callback.py
