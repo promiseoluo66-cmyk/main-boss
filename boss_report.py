@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import base64
 import json
 import os
 import re
@@ -100,10 +101,43 @@ def validate_payload(payload):
     return agent_id, expected_full_name, task_id, status
 
 
+def callback_report(payload):
+    """Small, stable callback contract; excludes worker internals and credentials."""
+    details = report_details(payload)
+    metrics = details.get("metrics", {})
+    if not isinstance(metrics, dict):
+        metrics = {}
+    token_usage = metrics.get("token_usage", {})
+    if not isinstance(token_usage, dict):
+        token_usage = {}
+    head_sha = details.get("head_sha")
+    if not isinstance(head_sha, str) or not re.fullmatch(r"[0-9a-fA-F]{7,40}", head_sha):
+        head_sha = None
+    return {
+        "task_id": payload["task_id"],
+        "status": payload["status"],
+        "commit_sha": head_sha,
+        "tokens_used": token_usage.get("input", 0) + token_usage.get("output", 0),
+        "llm_calls_used": metrics.get("llm_calls_used", 0),
+        "verification_summary": {
+            "steps_done": payload["steps_done"],
+            "steps_total": payload["steps_total"],
+            "steps_failed": metrics.get("steps_failed", 0),
+            "verification_status": metrics.get("verification_status", "n/a"),
+            "coherence_status": metrics.get("coherence_status", "n/a"),
+        },
+        "summary": re.sub(r"[\r\n]+", " ", str(payload.get("summary", "")))[:2000],
+    }
+
+
+def encoded_callback_report(payload):
+    raw = json.dumps(callback_report(payload), separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
 def api_request(method, url, **kwargs):
     response = requests.request(
-        method,
-        url,
+        method, url,
         headers={
             "Authorization": f"Bearer {GH_PAT}",
             "Accept": "application/vnd.github+json",
@@ -169,7 +203,9 @@ def main():
         f"coherence **{metrics.get('coherence_status', 'n/a')}**; "
         f"E2E verification **{metrics.get('verification_status', 'n/a')}**"
     )
+    machine_data = encoded_callback_report(PAYLOAD)
     body = f"""<!-- swarm-report:{agent_id}:{task_id} -->
+<!-- swarm-report-data:{machine_data} -->
 ### Agent {agent_id} — **{status}**
 
 - task: `{task_id}`
