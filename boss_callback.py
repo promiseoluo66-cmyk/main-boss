@@ -14,8 +14,9 @@ import requests
 def validate_callback_url(value):
     parsed = urlparse(value)
     local_http = parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost"}
-    if not parsed.netloc or parsed.username or parsed.password or not (parsed.scheme == "https" or local_http):
-        raise ValueError("callback URL must use HTTPS (HTTP is allowed only for localhost tests)")
+    approved_https = parsed.scheme == "https" and parsed.hostname == "api.bilt.app"
+    if not parsed.netloc or parsed.username or parsed.password or not (approved_https or local_http):
+        raise ValueError("callback URL must use https://api.bilt.app (HTTP is allowed only for localhost tests)")
     return value
 
 
