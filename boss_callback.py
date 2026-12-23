@@ -107,6 +107,8 @@ def main():
     owner = os.environ["REPO_OWNER"].strip()
     token = os.environ["GH_PAT"].strip()
     secret = os.environ.get("BILT_CALLBACK_SECRET", "")
+    if not secret:
+        raise ValueError("BILT_CALLBACK_SECRET is required when callback_url is configured")
     task_id = os.environ["TASK_ID"].strip()
     with open("config.json", encoding="utf-8") as config_file:
         issue = int(json.load(config_file)["status_issue_number"])
