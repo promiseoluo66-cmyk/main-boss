@@ -82,7 +82,6 @@ jobs:
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
           REPO_OWNER: ${{ github.repository_owner }}
-          STATUS_ISSUE_NUMBER: ${{ vars.STATUS_ISSUE_NUMBER }}
           TASK_ID: ${{ inputs.task_id != '' && inputs.task_id || steps.route.outputs.task_id }}
           CALLBACK_URL: ${{ inputs.callback_url }}
           BILT_CALLBACK_SECRET: ${{ secrets.BILT_CALLBACK_SECRET }}
