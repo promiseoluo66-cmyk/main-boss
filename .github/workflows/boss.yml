@@ -20,29 +20,72 @@ on:
         description: "Optional stable project workspace ID; reuse it to continue the same project"
         required: false
         type: string
+      task_id:
+        description: "Optional externally assigned task ID; omitted values retain UUID generation"
+        required: false
+        type: string
+      max_tokens:
+        description: "Optional task-wide token ceiling"
+        required: false
+        type: string
+      max_llm_calls:
+        description: "Optional task-wide LLM call ceiling"
+        required: false
+        type: string
+      task_type:
+        description: "Task class"
+        required: false
+        default: "small"
+        type: choice
+        options: ["small", "heavy"]
+      workspace_prefix:
+        description: "Optional workspace prefix metadata (worker currently uses its configured projects prefix)"
+        required: false
+        type: string
+      callback_url:
+        description: "Optional HTTPS callback URL for verified completed/blocked reports"
+        required: false
+        type: string
   repository_dispatch:
     types: [agent_report]
 concurrency:
-  group: main-boss-${{ github.event_name }}
+  group: main-boss-${{ github.event_name }}-${{ github.event.inputs.task_id || github.run_id }}
   cancel-in-progress: false
 jobs:
   dispatch:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - run: pip install requests
-      - env:
+      - name: Install dependencies
+        run: pip install requests
+      - name: Dispatch worker
+        id: route
+        env:
           GH_PAT: ${{ secrets.GH_PAT }}
           REPO_OWNER: ${{ github.repository_owner }}
           TASK: ${{ inputs.task }}
           AGENT_ID: ${{ inputs.agent_id }}
           DRY_RUN: ${{ inputs.dry_run }}
           PROJECT_ID: ${{ inputs.project_id }}
+          TASK_ID: ${{ inputs.task_id }}
+          MAX_TOKENS: ${{ inputs.max_tokens }}
+          MAX_LLM_CALLS: ${{ inputs.max_llm_calls }}
+          TASK_TYPE: ${{ inputs.task_type }}
+          WORKSPACE_PREFIX: ${{ inputs.workspace_prefix }}
         run: python boss_route.py
+      - name: Deliver terminal report to Bilt
+        if: ${{ inputs.callback_url != '' && inputs.dry_run != true }}
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          TASK_ID: ${{ steps.route.outputs.task_id }}
+          CALLBACK_URL: ${{ inputs.callback_url }}
+          BILT_CALLBACK_SECRET: ${{ secrets.BILT_CALLBACK_SECRET }}
+        run: python boss_callback.py
   report:
     if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
     runs-on: ubuntu-latest

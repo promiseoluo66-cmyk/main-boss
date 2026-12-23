@@ -1,3 +1,5 @@
+import base64
+import json
 import os
 import unittest
 from unittest.mock import patch
@@ -100,6 +102,19 @@ class BossReportObservabilityTests(unittest.TestCase):
         payload.pop("project_id")
         payload["details"].pop("workspace_backend")
         self.assertEqual(boss_report.validate_payload(payload)[0], "1")
+
+    def test_embeds_minimal_callback_payload_without_secrets(self):
+        payload = self.payload()
+        callback = boss_report.callback_report(payload)
+        self.assertEqual(callback["task_id"], "task-12345678")
+        self.assertEqual(callback["status"], "completed")
+        self.assertEqual(callback["commit_sha"], "a" * 40)
+        self.assertEqual(callback["tokens_used"], 300)
+        self.assertEqual(callback["verification_summary"]["steps_done"], 2)
+        self.assertNotIn("callback_secret", callback)
+        encoded = boss_report.encoded_callback_report(payload)
+        decoded = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        self.assertEqual(decoded, callback)
 
     def test_rejects_negative_nested_metrics(self):
         payload = self.payload()
