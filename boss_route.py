@@ -39,6 +39,10 @@ def resolve_agent(agents, agent_id):
     return f"{OWNER}/{repo_name}"
 
 
+def resolve_task_id(value):
+    return validate_task_id(value) if value else str(uuid.uuid4())
+
+
 def validate_project_id(value):
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", value):
         raise ValueError("project_id must be 1-128 safe identifier characters")
@@ -130,7 +134,7 @@ def main():
     if AGENT_ID not in agents:
         raise ValueError(f"unknown agent_id {AGENT_ID!r}; configured agents: {', '.join(agents)}")
     repo = resolve_agent(agents, AGENT_ID)
-    task_id = validate_task_id(REQUESTED_TASK_ID) if REQUESTED_TASK_ID else str(uuid.uuid4())
+    task_id = resolve_task_id(REQUESTED_TASK_ID)
     project_id = validate_project_id(PROJECT_ID) if PROJECT_ID else task_id
 
     write_outputs(task_id, project_id)
