@@ -57,6 +57,10 @@ class CallbackDeliveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "HTTPS"):
             boss_callback.validate_callback_url("http://callback.example/hook")
 
+    def test_rejects_unapproved_https_callback_host(self):
+        with self.assertRaisesRegex(ValueError, "api.bilt.app"):
+            boss_callback.validate_callback_url("https://attacker.example/hook")
+
     def test_posts_to_mock_callback_server_with_auth_and_idempotency(self):
         received = {}
 
@@ -93,7 +97,7 @@ class CallbackDeliveryTests(unittest.TestCase):
     def test_requires_callback_secret(self):
         with self.assertRaisesRegex(ValueError, "BILT_CALLBACK_SECRET"):
             boss_callback.deliver_callback(
-                "https://callback.example/hook", "", self.report(), session=Mock()
+                "https://api.bilt.app/hook", "", self.report(), session=Mock()
             )
 
 
