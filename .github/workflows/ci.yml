@@ -21,6 +21,6 @@ jobs:
       - name: Install dependencies
         run: pip install requests
       - name: Compile Main-Boss
-        run: python -m py_compile boss_route.py boss_report.py
+        run: python -m py_compile boss_route.py boss_report.py boss_callback.py
       - name: Test report validation
         run: python -m unittest discover -s tests -v
